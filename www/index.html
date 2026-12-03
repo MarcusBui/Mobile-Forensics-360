@@ -1,0 +1,935 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Mobile Forensics 360 — Phân tích dữ liệu thiết bị di động</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --side: #0e2f2c; --side2: #123c38; --accent: #178a6b; --accent-dk: #0f6a52;
+    --bg: #f2f5f4; --card: #ffffff; --text: #1c2b28; --muted: #5f716d;
+    --line: #dfe7e4; --warn-bg: #fff3c4; --warn-bd: #e8c95a; --ok: #178a6b;
+    --bad: #b3261e; --chip: #e6f2ee;
+  }
+  body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif; background: var(--bg); color: var(--text); font-size: 14px; }
+  .app { display: flex; min-height: 100vh; }
+  /* ---------- Sidebar ---------- */
+  .sidebar { width: 224px; flex-shrink: 0; background: var(--side); color: #dcebe6; padding: 0 0 16px; position: sticky; top: 0; height: 100vh; overflow-y: auto; }
+  .brand { padding: 16px 16px 12px; border-bottom: 1px solid rgba(255,255,255,.12); }
+  .brand h1 { font-size: 17px; letter-spacing: .5px; color: #fff; }
+  .brand h1 span { font-size: 11px; color: #8fd0b8; font-weight: 600; }
+  .brand p { font-size: 10px; color: #9db8b1; margin-top: 3px; letter-spacing: .4px; }
+  .nav-group { font-size: 11px; letter-spacing: 1px; color: #8fa9a2; padding: 16px 16px 6px; }
+  .nav-item { display: block; width: 100%; text-align: left; background: none; border: none; color: #cfe3dc; font-size: 13.5px; padding: 9px 16px; cursor: pointer; border-left: 3px solid transparent; }
+  .nav-item:hover { background: var(--side2); color: #fff; }
+  .nav-item.active { background: var(--side2); color: #fff; border-left-color: #4cc2a1; font-weight: 600; }
+  .side-foot { padding: 16px; font-size: 11px; color: #8fa9a2; line-height: 1.5; }
+  /* ---------- Main ---------- */
+  .main { flex: 1; min-width: 0; }
+  .topbar { background: var(--side); color: #fff; padding: 10px 22px; display: flex; justify-content: space-between; align-items: center; }
+  .topbar .t { font-size: 12px; color: #bcd6cd; }
+  .content { padding: 18px 22px 30px; max-width: 1080px; }
+  .content h2 { font-size: 21px; margin-bottom: 2px; }
+  .subtitle { color: var(--muted); font-size: 13px; margin-bottom: 14px; }
+  .screen { display: none; }
+  .screen.active { display: block; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; margin-bottom: 14px; }
+  .card h3 { font-size: 15px; margin-bottom: 6px; }
+  .card p { color: var(--muted); font-size: 13px; line-height: 1.55; }
+  .banner { background: var(--warn-bg); border: 1px solid var(--warn-bd); border-radius: 8px; padding: 10px 14px; font-size: 13px; margin-bottom: 14px; }
+  .banner b { color: #6d5700; }
+  .consent { background: #e6f2ee; border: 1px solid #bcdccf; border-radius: 8px; padding: 10px 14px; font-size: 13px; margin-bottom: 14px; line-height: 1.55; }
+  .row { display: flex; gap: 14px; flex-wrap: wrap; }
+  .row .card { flex: 1; min-width: 220px; }
+  .stat { font-size: 30px; font-weight: 700; color: var(--accent-dk); }
+  .stat-label { color: var(--muted); font-size: 13px; margin-top: 2px; }
+  .btn { display: inline-block; background: var(--accent); color: #fff; border: none; border-radius: 6px; padding: 8px 16px; font-size: 13.5px; cursor: pointer; margin: 4px 6px 4px 0; }
+  .btn:hover { background: var(--accent-dk); }
+  .btn.ghost { background: #fff; color: var(--accent-dk); border: 1px solid var(--accent); }
+  .btn.ghost:hover { background: var(--chip); }
+  .btn:disabled { opacity: .55; cursor: default; }
+  select, input[type="text"], input[type="search"], textarea { font: inherit; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; background: #fff; width: 100%; }
+  textarea { min-height: 70px; resize: vertical; font-family: ui-monospace, Consolas, monospace; font-size: 12.5px; }
+  label { font-size: 13px; font-weight: 600; display: block; margin: 10px 0 4px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 10px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { background: #f6f9f8; color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .4px; }
+  tbody tr { cursor: pointer; }
+  tbody tr:hover { background: #f2f8f6; }
+  .toolbar { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin: 10px 0 4px; }
+  .toolbar input, .toolbar select { width: auto; flex: 1; min-width: 160px; }
+  .tag { display: inline-block; background: var(--chip); color: var(--accent-dk); border-radius: 20px; padding: 2px 10px; font-size: 12px; font-weight: 600; }
+  .tag.warn { background: #fdf0d3; color: #7a5b00; }
+  .tag.bad { background: #fdecea; color: var(--bad); }
+  .tag.ok { background: #e6f2ee; color: var(--ok); }
+  .device-grid { display: flex; gap: 14px; flex-wrap: wrap; }
+  .device-card { flex: 1; min-width: 240px; border: 1px solid var(--line); border-radius: 10px; padding: 18px; text-align: left; background: #fff; }
+  .device-card .icon { font-size: 44px; line-height: 1; }
+  .device-card h4 { font-size: 15px; margin: 10px 0 4px; }
+  .device-card p { color: var(--muted); font-size: 13px; }
+  .device-card.selected { border-color: var(--accent); box-shadow: 0 0 0 2px #bfe6d8; }
+  .checklist { list-style: none; margin: 8px 0; }
+  .checklist li { padding: 6px 0; font-size: 13.5px; line-height: 1.5; }
+  .checklist input { margin-right: 8px; }
+  .env-line { background: #eef6f3; border: 1px solid #cfe4db; border-radius: 6px; padding: 10px 12px; font-size: 13px; line-height: 1.6; margin: 8px 0; white-space: pre-wrap; }
+  .modal-back { position: fixed; inset: 0; background: rgba(0,0,0,.45); display: none; align-items: center; justify-content: center; z-index: 50; }
+  .modal-back.open { display: flex; }
+  .modal { background: #fff; border-radius: 12px; max-width: 640px; width: 92%; max-height: 84vh; overflow-y: auto; padding: 20px 22px; }
+  .modal h3 { margin-bottom: 10px; }
+  .modal dl { display: grid; grid-template-columns: 150px 1fr; gap: 6px 12px; font-size: 13.5px; }
+  .modal dt { color: var(--muted); }
+  .modal dd { word-break: break-word; }
+  .dropzone { border: 2px dashed var(--accent); border-radius: 10px; padding: 26px 16px; text-align: center; color: var(--muted); background: #fbfdfc; margin: 10px 0; }
+  .dropzone.over { background: var(--chip); border-color: var(--accent-dk); }
+  .foot-note { color: var(--muted); font-size: 12px; line-height: 1.6; margin-top: 18px; border-top: 1px solid var(--line); padding-top: 12px; }
+  .mono { font-family: ui-monospace, Consolas, monospace; font-size: 12.5px; }
+  .diff-ok { color: var(--ok); font-weight: 700; }
+  .diff-bad { color: var(--bad); font-weight: 700; }
+  .empty { color: var(--muted); padding: 18px 4px; text-align: center; }
+  @media (max-width: 760px) {
+    .sidebar { width: 180px; }
+    .content { padding: 14px; }
+    .modal dl { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <nav class="sidebar">
+    <div class="brand">
+      <h1>MOBILE FORENSICS 360 <span>V6</span></h1>
+      <p>PHÂN TÍCH DỮ LIỆU THIẾT BỊ DI ĐỘNG</p>
+    </div>
+    <div class="nav-group">QUẢN LÝ HỒ SƠ</div>
+    <button class="nav-item active" data-screen="tong-quan">▦ Tổng quan</button>
+    <button class="nav-item" data-screen="ket-noi">✦ Kết nối thiết bị</button>
+    <button class="nav-item" data-screen="nhap-nguon">＋ Nhập nguồn dữ liệu</button>
+    <div class="nav-group">PHÂN TÍCH</div>
+    <button class="nav-item" data-screen="lich-su-web">◉ Lịch sử web</button>
+    <button class="nav-item" data-screen="ung-dung">▤ Ứng dụng</button>
+    <button class="nav-item" data-screen="hinh-anh">▣ Hình ảnh – Video</button>
+    <button class="nav-item" data-screen="tin-nhan">✉ Tin nhắn</button>
+    <button class="nav-item" data-screen="cuoc-goi">☎ Cuộc gọi</button>
+    <button class="nav-item" data-screen="doi-chieu">⇄ Đối chiếu bản sao</button>
+    <button class="nav-item" data-screen="tat-ca">☰ Tất cả bản ghi</button>
+    <div class="nav-group">HỆ THỐNG</div>
+    <button class="nav-item" data-screen="trang-thai">◎ Trạng thái hệ thống</button>
+    <button class="nav-item" data-screen="nhat-ky">◷ Nhật ký xử lý</button>
+    <button class="nav-item" data-screen="bao-cao">▦ Báo cáo &amp; nguồn</button>
+    <div class="side-foot">Bản v0.1 — Windows EXE (Tauri 2).<br>Dữ liệu chỉ lưu trên máy này. Chỉ xử lý dữ liệu được cấp quyền.</div>
+  </nav>
+
+  <div class="main">
+    <div class="topbar">
+      <div class="t">MOBILE FORENSICS 360 — Cục bộ · 127.0.0.1</div>
+      <div class="t" id="clock">—</div>
+    </div>
+
+    <div class="content">
+      <div class="banner"><b>DỮ LIỆU MINH HỌA – không phải điện thoại thật.</b> Hồ sơ DEMO-001 chỉ chứa bản ghi mẫu do người dùng tự tạo để thử giao diện.</div>
+      <div class="consent"><b>Nguyên tắc sử dụng:</b> chỉ kiểm tra thiết bị của mình hoặc thiết bị đã được cấp quyền. Không tự bấm đồng ý thay người khác, không đọc mật mã, không trích xuất tự động / ngầm, không phục hồi vùng nhớ đã xóa, không giải mã bản sao lưu mã hóa khi không có mật khẩu. Mọi thao tác nhập / xuất đều được ghi vào Nhật ký xử lý.</div>
+
+      <!-- ============ TỔNG QUAN ============ -->
+      <section class="screen active" id="screen-tong-quan">
+        <h2>Tổng quan</h2>
+        <p class="subtitle">Hồ sơ phân tích cục bộ và nguồn dữ liệu</p>
+        <div class="card">
+          <h3>Hồ sơ: <span id="ov-profile">Dữ liệu minh họa - DEMO-001 [MẪU]</span></h3>
+          <p>Thiết bị mẫu: Điện thoại Android (minh họa) · Ngày tạo hồ sơ: 02/12/2026 · Trạng thái: <span class="tag ok">Minh họa</span></p>
+          <p style="margin-top:6px">Nguồn dữ liệu: bản ghi mẫu nhập tay trong ứng dụng. Chưa kết nối thiết bị thật, chưa đọc USB thật.</p>
+        </div>
+        <div class="row" id="ov-stats"></div>
+        <div class="card">
+          <h3>Hồ sơ gần đây</h3>
+          <table>
+            <thead><tr><th>Mã hồ sơ</th><th>Thiết bị</th><th>Ngày tạo</th><th>Bản ghi</th><th>Trạng thái</th></tr></thead>
+            <tbody id="ov-recent"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- ============ KẾT NỐI THIẾT BỊ ============ -->
+      <section class="screen" id="screen-ket-noi">
+        <h2>Kết nối thiết bị</h2>
+        <p class="subtitle">Hồ sơ phân tích cục bộ và nguồn dữ liệu</p>
+        <div class="card">
+          <label for="sel-profile">Hồ sơ:</label>
+          <select id="sel-profile">
+            <option>Dữ liệu minh họa - DEMO-001 [MẪU]</option>
+          </select>
+          <div style="margin-top:8px">
+            <button class="btn ghost" id="btn-new-profile">Tạo hồ sơ minh họa</button>
+            <button class="btn ghost" id="btn-del-profile">Xóa hồ sơ</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>Trợ lý kết nối điện thoại <span class="tag" style="float:right">USB · cấp quyền trên thiết bị</span></h3>
+          <p>Chỉ kiểm tra thiết bị của mình hoặc được cấp quyền. Không tự bấm đồng ý, không đọc mật mã, không trích xuất tự động.</p>
+          <div class="device-grid" style="margin-top:12px">
+            <div class="device-card" id="card-ios" tabindex="0">
+              <div class="icon">📱</div>
+              <h4>Apple iPhone / iPad</h4>
+              <p>Lightning hoặc USB-C · Apple Devices</p>
+              <button class="btn" data-device="ios">Chọn iPhone</button>
+            </div>
+            <div class="device-card" id="card-android" tabindex="0">
+              <div class="icon">🤖</div>
+              <h4>Điện thoại Android</h4>
+              <p>USB-C hoặc Micro USB · Windows MTP</p>
+              <button class="btn ghost" data-device="android">Chọn Android</button>
+            </div>
+          </div>
+          <p style="margin-top:10px" id="device-choice">Chưa chọn loại thiết bị.</p>
+        </div>
+
+        <div class="card" id="ios-steps">
+          <h3>Các bước kết nối iPhone</h3>
+          <p>Tin cậy máy tính là quyền hệ thống Apple, không phải quyền đọc toàn bộ dữ liệu.</p>
+          <ul class="checklist">
+            <li><label><input type="checkbox" class="step"> <b>1. Đã cắm cáp truyền dữ liệu và mở khóa iPhone.</b></label></li>
+            <li><label><input type="checkbox" class="step"> <b>2. Chủ thiết bị đã xác nhận Tin cậy máy tính này trong Apple Devices và trên iPhone nếu được hỏi.</b></label></li>
+            <li><label><input type="checkbox" class="step"> <b>3. Đã tạo hoặc chọn bản sao lưu cục bộ được cấp quyền; không tắt mã hóa để phục vụ phần mềm.</b></label></li>
+          </ul>
+          <p>Các bước xác nhận do người dùng tự khai báo, không phải quyền được hệ điều hành xác minh.</p>
+          <button class="btn" id="btn-to-import">Tiếp tục nhập nguồn đã có</button>
+        </div>
+
+        <div class="card">
+          <h3>Kiểm tra môi trường và USB <button class="btn ghost" id="btn-env" style="float:right">Kiểm tra lại</button></h3>
+          <div class="env-line" id="env-result">libimobiledevice: Không tìm thấy · iLEAPP: Không tìm thấy · ALEAPP: Không tìm thấy · MTP: Không tìm thấy · Không mã hóa trên hệ điều hành này (chỉ dùng dữ liệu thử nghiệm)</div>
+          <label><input type="checkbox" id="chk-consent" checked> Tôi đồng ý kiểm tra hiện diện thiết bị trên máy này.</label><br>
+          <button class="btn" id="btn-usb">Kiểm tra USB</button>
+          <div class="env-line" id="usb-result">Chưa đủ thông tin — Quyền truy cập: CHƯA XÁC MINH. iOS: Không xác định · Apple USB: Không xác định · WPD: Không xác định. Chưa cài idevice_id trong PATH. Kiểm tra PnP chỉ hỗ trợ Windows. Số giao diện USB/WPD không phải số điện thoại; không xác nhận quyền truy cập dữ liệu.</div>
+          <p>PnP/WPD chỉ đếm giao diện, không xác minh điện thoại hay quyền truy cập. iLEAPP/ALEAPP: nhập thông kê TSV đã xuất; chưa nhúng bộ xử lý.</p>
+        </div>
+
+        <div class="card">
+          <h3>Xử lý khi không kết nối được</h3>
+          <p>Kiểm tra cáp có hỗ trợ truyền dữ liệu, thử cổng USB khác, mở khóa thiết bị và xem thông báo hệ điều hành. Trên iOS, kiểm tra Apple Devices đã nhận máy. Trên Android, kiểm tra File Explorer. Nếu từ chối quyền, dừng thao tác. Khi hoàn thành, rút cáp và thu hồi tin cậy nếu cần.</p>
+        </div>
+      </section>
+
+      <!-- ============ NHẬP NGUỒN DỮ LIỆU ============ -->
+      <section class="screen" id="screen-nhap-nguon">
+        <h2>Nhập nguồn dữ liệu</h2>
+        <p class="subtitle">Chỉ nhập file mà bồ có quyền xử lý: file JSON / CSV đã xuất có quyền, hoặc bản ghi mẫu. Không tự đọc bản sao lưu của thiết bị khác.</p>
+        <div class="card">
+          <h3>Chọn file JSON hoặc CSV</h3>
+          <p>Định dạng JSON: mảng các object, ví dụ <span class="mono">[{"loai":"tin-nhan","thoi_gian":"2026-12-02 08:00","noi_dung":"..."}]</span>. Định dạng CSV: dòng đầu là tên cột. File chỉ được đọc trên máy này, không gửi đi đâu.</p>
+          <div class="dropzone" id="dropzone">Kéo-thả file JSON / CSV vào đây, hoặc bấm “Chọn file”<br><br>
+            <input type="file" id="file-input" accept=".json,.csv" multiple style="display:none">
+            <button class="btn" id="btn-pick-file">Chọn file</button>
+          </div>
+          <div id="import-result"></div>
+        </div>
+        <div class="card">
+          <h3>Bản ghi đã nhập trong phiên này (<span id="import-count">0</span>)</h3>
+          <div id="import-list"><p class="empty">Chưa nhập file nào. Bản ghi nhập vào sẽ xuất hiện ở màn “Tất cả bản ghi”.</p></div>
+        </div>
+      </section>
+
+      <!-- ============ LỊCH SỬ WEB ============ -->
+      <section class="screen" id="screen-lich-su-web">
+        <h2>Lịch sử web</h2>
+        <p class="subtitle">Bản ghi minh họa — bấm một dòng để xem chi tiết</p>
+        <div class="card">
+          <div class="toolbar">
+            <input type="search" id="q-web" placeholder="Tìm tiêu đề, địa chỉ web…">
+            <select id="f-web"><option value="">Tất cả trình duyệt</option><option>Chrome</option><option>Safari</option><option>Edge</option></select>
+          </div>
+          <div id="tbl-web"></div>
+        </div>
+      </section>
+
+      <!-- ============ ỨNG DỤNG ============ -->
+      <section class="screen" id="screen-ung-dung">
+        <h2>Ứng dụng</h2>
+        <p class="subtitle">Danh sách ứng dụng trong hồ sơ minh họa</p>
+        <div class="card">
+          <div class="toolbar">
+            <input type="search" id="q-app" placeholder="Tìm tên ứng dụng, gói…">
+          </div>
+          <div id="tbl-app"></div>
+        </div>
+      </section>
+
+      <!-- ============ HÌNH ẢNH - VIDEO ============ -->
+      <section class="screen" id="screen-hinh-anh">
+        <h2>Hình ảnh – Video</h2>
+        <p class="subtitle">Chỉ liệt kê tên file và thông tin mô tả trong hồ sơ minh họa — v0.1 không mở nội dung ảnh thật</p>
+        <div class="card">
+          <div class="toolbar">
+            <input type="search" id="q-media" placeholder="Tìm tên file…">
+            <select id="f-media"><option value="">Tất cả</option><option>Ảnh</option><option>Video</option></select>
+          </div>
+          <div id="tbl-media"></div>
+        </div>
+      </section>
+
+      <!-- ============ TIN NHẮN ============ -->
+      <section class="screen" id="screen-tin-nhan">
+        <h2>Tin nhắn</h2>
+        <p class="subtitle">Bản ghi minh họa — nội dung do người dùng tự tạo</p>
+        <div class="card">
+          <div class="toolbar">
+            <input type="search" id="q-msg" placeholder="Tìm người gửi, nội dung…">
+            <select id="f-msg"><option value="">Tất cả</option><option>Đến</option><option>Đi</option></select>
+          </div>
+          <div id="tbl-msg"></div>
+        </div>
+      </section>
+
+      <!-- ============ CUỘC GỌI ============ -->
+      <section class="screen" id="screen-cuoc-goi">
+        <h2>Cuộc gọi</h2>
+        <p class="subtitle">Nhật ký cuộc gọi minh họa</p>
+        <div class="card">
+          <div class="toolbar">
+            <input type="search" id="q-call" placeholder="Tìm tên, số…">
+            <select id="f-call"><option value="">Tất cả</option><option>Đến</option><option>Đi</option><option>Nhỡ</option></select>
+          </div>
+          <div id="tbl-call"></div>
+        </div>
+      </section>
+
+      <!-- ============ ĐỐI CHIẾU BẢN SAO ============ -->
+      <section class="screen" id="screen-doi-chieu">
+        <h2>Đối chiếu bản sao</h2>
+        <p class="subtitle">So sánh 2 mã băm (hash) hoặc 2 tập bản ghi mẫu để phát hiện khác biệt. Không sửa dữ liệu gốc.</p>
+        <div class="card">
+          <h3>So sánh 2 mã băm</h3>
+          <p>Dán mã băm của 2 bản sao (SHA-256 hoặc MD5, do công cụ khác tạo). Hai mã giống nhau từng ký tự mới được coi là khớp.</p>
+          <label for="hash-a">Mã băm A</label>
+          <textarea id="hash-a" placeholder="vd: 3a7bd3e2360a3d29eea436fcfb7e44c735d117c324a5d4c5f8f9e8d7c6b5a49f01"></textarea>
+          <label for="hash-b">Mã băm B</label>
+          <textarea id="hash-b" placeholder="Dán mã băm thứ hai vào đây"></textarea>
+          <button class="btn" id="btn-hash">So sánh 2 mã băm</button>
+          <button class="btn ghost" id="btn-hash-demo">Điền mã mẫu (khớp)</button>
+          <div id="hash-result" style="margin-top:10px"></div>
+        </div>
+        <div class="card">
+          <h3>So sánh 2 tập bản ghi mẫu</h3>
+          <p>Tập A là tin nhắn + cuộc gọi của DEMO-001. Tập B là bản sao của tập A nhưng đã bị sửa 1 tin nhắn và thiếu 1 cuộc gọi — để thử khả năng phát hiện khác biệt.</p>
+          <button class="btn" id="btn-snap">So sánh tập A với tập B</button>
+          <div id="snap-result" style="margin-top:10px"></div>
+        </div>
+      </section>
+
+      <!-- ============ TẤT CẢ BẢN GHI ============ -->
+      <section class="screen" id="screen-tat-ca">
+        <h2>Tất cả bản ghi</h2>
+        <p class="subtitle">Gộp mọi loại bản ghi minh họa + bản ghi đã nhập trong phiên này</p>
+        <div class="card">
+          <div class="toolbar">
+            <input type="search" id="q-all" placeholder="Tìm trong tất cả bản ghi…">
+            <select id="f-all">
+              <option value="">Tất cả loại</option>
+              <option value="web">Lịch sử web</option>
+              <option value="ung-dung">Ứng dụng</option>
+              <option value="media">Hình ảnh – Video</option>
+              <option value="tin-nhan">Tin nhắn</option>
+              <option value="cuoc-goi">Cuộc gọi</option>
+              <option value="nhap">Đã nhập (JSON/CSV)</option>
+            </select>
+          </div>
+          <div id="tbl-all"></div>
+        </div>
+      </section>
+
+      <!-- ============ TRẠNG THÁI HỆ THỐNG ============ -->
+      <section class="screen" id="screen-trang-thai">
+        <h2>Trạng thái hệ thống</h2>
+        <p class="subtitle">Môi trường chạy và công cụ đã phát hiện trên máy này</p>
+        <div class="card">
+          <h3>Môi trường chạy</h3>
+          <div id="sys-info" class="env-line">Đang tải…</div>
+          <button class="btn" id="btn-sys-check">Kiểm tra lại môi trường</button>
+        </div>
+        <div class="card">
+          <h3>Công cụ phân tích</h3>
+          <p>Chỉ kiểm tra sự hiện diện qua PATH. “Không tìm thấy” nghĩa là máy chưa cài công cụ đó — app vẫn phân tích được dữ liệu mẫu và file JSON/CSV đã nhập.</p>
+          <div id="sys-tools"></div>
+        </div>
+      </section>
+
+      <!-- ============ NHẬT KÝ XỬ LÝ ============ -->
+      <section class="screen" id="screen-nhat-ky">
+        <h2>Nhật ký xử lý</h2>
+        <p class="subtitle">Mọi thao tác nhập / xuất / kiểm tra đều ghi lại tại đây</p>
+        <div class="card">
+          <button class="btn ghost" id="btn-log-export">Xuất nhật ký (TXT)</button>
+          <button class="btn ghost" id="btn-log-clear">Xóa nhật ký phiên này</button>
+          <table>
+            <thead><tr><th>Thời gian</th><th>Thao tác</th><th>Chi tiết</th></tr></thead>
+            <tbody id="log-body"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- ============ BÁO CÁO & NGUỒN ============ -->
+      <section class="screen" id="screen-bao-cao">
+        <h2>Báo cáo &amp; nguồn</h2>
+        <p class="subtitle">Xuất báo cáo tóm tắt từ hồ sơ đang mở — file lưu trên máy này</p>
+        <div class="card">
+          <h3>Nguồn dữ liệu</h3>
+          <p>Hồ sơ DEMO-001: dữ liệu minh họa do người dùng tự tạo trong ứng dụng. Chưa kết nối thiết bị thật. Bản ghi nhập từ file JSON/CSV do người dùng chọn tay. Không có nguồn dữ liệu nào được lấy ngầm.</p>
+          <div style="margin-top:12px">
+            <button class="btn" id="btn-report-txt">Xuất báo cáo TXT</button>
+            <button class="btn" id="btn-report-csv">Xuất tất cả bản ghi (CSV)</button>
+          </div>
+          <div id="report-result" style="margin-top:10px"></div>
+        </div>
+        <div class="card">
+          <h3>Giới hạn của bản v0.1</h3>
+          <p>Chưa đọc USB thật, chưa parse bản sao lưu iTunes / Android thật, chưa nhúng iLEAPP / ALEAPP, chưa giải mã bản sao lưu mã hóa. Phân tích thật chỉ thực hiện khi có dữ liệu đã được cấp quyền và đã xuất ra file.</p>
+        </div>
+      </section>
+
+      <p class="foot-note">Chỉ xử lý dữ liệu được cấp quyền. Không vượt khóa, không truy xuất ngầm, không phục hồi vùng nhớ đã xóa. Windows: các trường hồ sơ được DPAPI bảo vệ, không mã hóa toàn bộ SQLite hoặc báo cáo đã xuất. Linux/macOS: chỉ dùng dữ liệu minh họa.</p>
+    </div>
+  </div>
+</div>
+
+<div class="modal-back" id="modal-back">
+  <div class="modal">
+    <h3 id="modal-title">Chi tiết bản ghi</h3>
+    <dl id="modal-body"></dl>
+    <div style="margin-top:14px; text-align:right"><button class="btn" id="modal-close">Đóng</button></div>
+  </div>
+</div>
+
+<script>
+"use strict";
+/* =====================================================================
+   MOBILE FORENSICS 360 v0.1 — dữ liệu MINH HỌA (DEMO-001).
+   Toàn bộ bản ghi dưới đây là mẫu do người dùng tự tạo để thử giao diện,
+   KHÔNG phải dữ liệu thật của bất kỳ điện thoại nào.
+   ===================================================================== */
+const DEMO_PROFILE = { ma: "DEMO-001", ten: "Dữ liệu minh họa - DEMO-001 [MẪU]", thietBi: "Điện thoại Android (minh họa)", ngayTao: "02/12/2026" };
+
+const DEMO_WEB = [
+  { thoi_gian: "02/12/2026 08:12", tieu_de: "Cổng thông tin điện tử Chính phủ", dia_chi: "https://baochinhphu.vn", trinh_duyet: "Chrome" },
+  { thoi_gian: "02/12/2026 08:20", tieu_de: "Tìm kiếm: mẫu đơn xin xác nhận cư trú", dia_chi: "https://www.google.com/search?q=mau+don+xac+nhan+cu+tru", trinh_duyet: "Chrome" },
+  { thoi_gian: "02/12/2026 09:05", tieu_de: "Báo điện tử VnExpress", dia_chi: "https://vnexpress.net", trinh_duyet: "Chrome" },
+  { thoi_gian: "02/12/2026 10:41", tieu_de: "Bản đồ — đường Nguyễn Trãi, TP. Cà Mau (minh họa)", dia_chi: "https://maps.google.com", trinh_duyet: "Chrome" },
+  { thoi_gian: "02/12/2026 11:15", tieu_de: "Video hướng dẫn sử dụng phần mềm (minh họa)", dia_chi: "https://www.youtube.com/watch?v=demo0001", trinh_duyet: "Chrome" },
+  { thoi_gian: "02/12/2026 13:30", tieu_de: "Mạng xã hội — trang chủ (minh họa)", dia_chi: "https://www.facebook.com", trinh_duyet: "Safari" },
+  { thoi_gian: "02/12/2026 14:02", tieu_de: "Thư điện tử — hộp thư đến (minh họa)", dia_chi: "https://mail.google.com", trinh_duyet: "Edge" },
+  { thoi_gian: "02/12/2026 15:27", tieu_de: "Mua sắm trực tuyến — trang chủ (minh họa)", dia_chi: "https://shopee.vn", trinh_duyet: "Chrome" },
+  { thoi_gian: "02/12/2026 16:10", tieu_de: "Bách khoa toàn thư — Nghị định 30/2020", dia_chi: "https://vi.wikipedia.org/wiki/Nghi_dinh_30", trinh_duyet: "Chrome" },
+  { thoi_gian: "02/12/2026 20:44", tieu_de: "Kho mã nguồn — trang dự án mẫu", dia_chi: "https://github.com", trinh_duyet: "Edge" }
+];
+
+const DEMO_APPS = [
+  { ten: "Zalo", goi: "com.zing.zalo", phien_ban: "24.11.01 (mẫu)", cai_dat: "12/01/2026", dung_gan_nhat: "02/12/2026 08:05", dung_luong: "412 MB" },
+  { ten: "Facebook", goi: "com.facebook.katana", phien_ban: "482.0.0 (mẫu)", cai_dat: "12/01/2026", dung_gan_nhat: "02/12/2026 13:30", dung_luong: "388 MB" },
+  { ten: "YouTube", goi: "com.google.android.youtube", phien_ban: "19.45.0 (mẫu)", cai_dat: "12/01/2026", dung_gan_nhat: "02/12/2026 11:15", dung_luong: "301 MB" },
+  { ten: "Chrome", goi: "com.android.chrome", phien_ban: "131.0.0 (mẫu)", cai_dat: "12/01/2026", dung_gan_nhat: "02/12/2026 16:10", dung_luong: "265 MB" },
+  { ten: "Gmail", goi: "com.google.android.gm", phien_ban: "2024.11.0 (mẫu)", cai_dat: "12/01/2026", dung_gan_nhat: "02/12/2026 14:02", dung_luong: "178 MB" },
+  { ten: "Google Maps", goi: "com.google.android.apps.maps", phien_ban: "24.47.0 (mẫu)", cai_dat: "12/01/2026", dung_gan_nhat: "02/12/2026 10:41", dung_luong: "240 MB" },
+  { ten: "Shopee", goi: "com.shopee.vn", phien_ban: "3.38.0 (mẫu)", cai_dat: "05/03/2026", dung_gan_nhat: "02/12/2026 15:27", dung_luong: "322 MB" },
+  { ten: "TikTok", goi: "com.zhiliaoapp.musically", phien_ban: "38.5.0 (mẫu)", cai_dat: "05/03/2026", dung_gan_nhat: "01/12/2026 21:18", dung_luong: "512 MB" },
+  { ten: "MB Bank (mẫu)", goi: "com.mbmobile", phien_ban: "1.0.0 (mẫu)", cai_dat: "20/05/2026", dung_gan_nhat: "02/12/2026 07:50", dung_luong: "156 MB" },
+  { ten: "Máy ảnh", goi: "com.android.camera", phien_ban: "hệ thống (mẫu)", cai_dat: "theo máy", dung_gan_nhat: "02/12/2026 17:40", dung_luong: "89 MB" }
+];
+
+const DEMO_MEDIA = [
+  { ten_file: "IMG_20261128_0812.jpg", loai: "Ảnh", dung_luong: "3,2 MB", thoi_gian: "28/11/2026 08:12", duong_dan: "DCIM/Camera (minh họa)" },
+  { ten_file: "IMG_20261128_0815.jpg", loai: "Ảnh", dung_luong: "2,9 MB", thoi_gian: "28/11/2026 08:15", duong_dan: "DCIM/Camera (minh họa)" },
+  { ten_file: "VID_20261129_1730.mp4", loai: "Video", dung_luong: "48,6 MB", thoi_gian: "29/11/2026 17:30", duong_dan: "DCIM/Camera (minh họa)" },
+  { ten_file: "IMG_20261130_0940.jpg", loai: "Ảnh", dung_luong: "3,8 MB", thoi_gian: "30/11/2026 09:40", duong_dan: "DCIM/Camera (minh họa)" },
+  { ten_file: "IMG_20261130_0941.jpg", loai: "Ảnh", dung_luong: "3,5 MB", thoi_gian: "30/11/2026 09:41", duong_dan: "DCIM/Camera (minh họa)" },
+  { ten_file: "VID_20261201_1120.mp4", loai: "Video", dung_luong: "112,4 MB", thoi_gian: "01/12/2026 11:20", duong_dan: "DCIM/Camera (minh họa)" },
+  { ten_file: "Screenshot_20261201_1502.png", loai: "Ảnh", dung_luong: "1,1 MB", thoi_gian: "01/12/2026 15:02", duong_dan: "Pictures/Screenshots (minh họa)" },
+  { ten_file: "IMG_20261202_0745.jpg", loai: "Ảnh", dung_luong: "4,0 MB", thoi_gian: "02/12/2026 07:45", duong_dan: "DCIM/Camera (minh họa)" },
+  { ten_file: "VID_20261202_1740.mp4", loai: "Video", dung_luong: "76,2 MB", thoi_gian: "02/12/2026 17:40", duong_dan: "DCIM/Camera (minh họa)" },
+  { ten_file: "IMG_20261202_1805.jpg", loai: "Ảnh", dung_luong: "3,3 MB", thoi_gian: "02/12/2026 18:05", duong_dan: "DCIM/Camera (minh họa)" }
+];
+
+const DEMO_MSG = [
+  { thoi_gian: "02/12/2026 07:58", tu: "Anh Minh (demo)", den: "Tôi (demo)", huong: "Đến", noi_dung: "Sáng nay họp lúc 8h30 nhé, nhớ mang theo hồ sơ mẫu." },
+  { thoi_gian: "02/12/2026 08:00", tu: "Tôi (demo)", den: "Anh Minh (demo)", huong: "Đi", noi_dung: "Ok anh, em đã chuẩn bị xong rồi." },
+  { thoi_gian: "02/12/2026 09:12", tu: "Chị Lan (demo)", den: "Tôi (demo)", huong: "Đến", noi_dung: "Chị gửi file mẫu qua Zalo rồi, em kiểm tra giúp chị." },
+  { thoi_gian: "02/12/2026 09:20", tu: "Tôi (demo)", den: "Chị Lan (demo)", huong: "Đi", noi_dung: "Em nhận được rồi, để em xem rồi báo lại chị." },
+  { thoi_gian: "02/12/2026 12:05", tu: "Tổng đài (demo)", den: "Tôi (demo)", huong: "Đến", noi_dung: "Tài khoản demo của quý khách sắp hết hạn dùng thử." },
+  { thoi_gian: "02/12/2026 14:33", tu: "Anh Minh (demo)", den: "Tôi (demo)", huong: "Đến", noi_dung: "Chiều nay 15h qua phòng họp số 2 nhé." },
+  { thoi_gian: "02/12/2026 15:47", tu: "Tôi (demo)", den: "Anh Minh (demo)", huong: "Đi", noi_dung: "Em qua ngay, 5 phút nữa tới." },
+  { thoi_gian: "02/12/2026 18:22", tu: "Chị Lan (demo)", den: "Tôi (demo)", huong: "Đến", noi_dung: "Cảm ơn em, file mẫu dùng tốt lắm." },
+  { thoi_gian: "02/12/2026 19:05", tu: "Tôi (demo)", den: "Chị Lan (demo)", huong: "Đi", noi_dung: "Dạ không có gì ạ, chị cần gì cứ nhắn em." },
+  { thoi_gian: "02/12/2026 21:10", tu: "Anh Minh (demo)", den: "Tôi (demo)", huong: "Đến", noi_dung: "Mai nhớ sao lưu dữ liệu mẫu trước khi tắt máy." }
+];
+
+const DEMO_CALLS = [
+  { thoi_gian: "02/12/2026 07:45", lien_he: "Anh Minh (demo)", so: "0901 234 567 (mẫu)", loai: "Đi", thoi_luong: "2 phút 10 giây" },
+  { thoi_gian: "02/12/2026 08:31", lien_he: "Anh Minh (demo)", so: "0901 234 567 (mẫu)", loai: "Đến", thoi_luong: "5 phút 02 giây" },
+  { thoi_gian: "02/12/2026 09:55", lien_he: "Chị Lan (demo)", so: "0912 345 678 (mẫu)", loai: "Đến", thoi_luong: "3 phút 44 giây" },
+  { thoi_gian: "02/12/2026 11:20", lien_he: "Số lạ (demo)", so: "0987 654 321 (mẫu)", loai: "Nhỡ", thoi_luong: "—" },
+  { thoi_gian: "02/12/2026 13:15", lien_he: "Chị Lan (demo)", so: "0912 345 678 (mẫu)", loai: "Đi", thoi_luong: "1 phút 26 giây" },
+  { thoi_gian: "02/12/2026 14:58", lien_he: "Anh Minh (demo)", so: "0901 234 567 (mẫu)", loai: "Đi", thoi_luong: "4 phút 31 giây" },
+  { thoi_gian: "02/12/2026 16:40", lien_he: "Tổng đài (demo)", so: "1800 1234 (mẫu)", loai: "Đến", thoi_luong: "6 phút 05 giây" },
+  { thoi_gian: "02/12/2026 18:00", lien_he: "Chị Lan (demo)", so: "0912 345 678 (mẫu)", loai: "Nhỡ", thoi_luong: "—" },
+  { thoi_gian: "02/12/2026 19:30", lien_he: "Anh Minh (demo)", so: "0901 234 567 (mẫu)", loai: "Đến", thoi_luong: "2 phút 48 giây" },
+  { thoi_gian: "02/12/2026 20:15", lien_he: "Số lạ (demo)", so: "0987 654 321 (mẫu)", loai: "Nhỡ", thoi_luong: "—" }
+];
+
+/* ---------------- Trạng thái phiên làm việc ---------------- */
+const state = {
+  imported: [],          // bản ghi nhập từ file JSON/CSV trong phiên này
+  logs: [],              // nhật ký xử lý
+  device: null,          // 'ios' | 'android'
+  envChecked: false
+};
+
+function nowStr() {
+  const d = new Date();
+  const p = (n) => String(n).padStart(2, "0");
+  return p(d.getDate()) + "/" + p(d.getMonth() + 1) + "/" + d.getFullYear() + " " + p(d.getHours()) + ":" + p(d.getMinutes()) + ":" + p(d.getSeconds());
+}
+
+function esc(s) {
+  return String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+/* ---------------- Nhật ký xử lý ---------------- */
+function logAction(hanhDong, chiTiet) {
+  state.logs.unshift({ thoi_gian: nowStr(), hanh_dong: hanhDong, chi_tiet: chiTiet });
+  renderLogs();
+}
+function renderLogs() {
+  const body = document.getElementById("log-body");
+  if (!body) return;
+  body.innerHTML = state.logs.length
+    ? state.logs.map((l) => "<tr><td>" + esc(l.thoi_gian) + "</td><td>" + esc(l.hanh_dong) + "</td><td>" + esc(l.chi_tiet) + "</td></tr>").join("")
+    : '<tr><td colspan="3" class="empty">Chưa có thao tác nào trong phiên này.</td></tr>';
+}
+
+/* ---------------- Điều hướng ---------------- */
+const NAV = document.querySelectorAll(".nav-item");
+function showScreen(id) {
+  NAV.forEach((b) => b.classList.toggle("active", b.dataset.screen === id));
+  document.querySelectorAll(".screen").forEach((s) => s.classList.toggle("active", s.id === "screen-" + id));
+  if (id === "tat-ca") renderAll();
+  if (id === "tong-quan") renderOverview();
+}
+NAV.forEach((b) => b.addEventListener("click", () => { showScreen(b.dataset.screen); }));
+
+/* ---------------- Bảng dùng chung ---------------- */
+function tableHTML(cols, rows, emptyMsg) {
+  if (!rows.length) return '<p class="empty">' + esc(emptyMsg || "Không có bản ghi phù hợp.") + "</p>";
+  const head = "<thead><tr>" + cols.map((c) => "<th>" + esc(c.label) + "</th>").join("") + "</tr></thead>";
+  const body = "<tbody>" + rows.map((r, i) =>
+    '<tr data-idx="' + i + '">' + cols.map((c) => "<td>" + esc(r[c.key]) + "</td>").join("") + "</tr>"
+  ).join("") + "</tbody>";
+  return "<table>" + head + body + "</table>";
+}
+function bindRows(containerId, rows, title) {
+  const el = document.getElementById(containerId);
+  el.querySelectorAll("tbody tr").forEach((tr) => tr.addEventListener("click", () => {
+    const rec = rows[Number(tr.dataset.idx)];
+    if (rec) openDetail(title, rec);
+  }));
+}
+function filterRows(rows, q, keys) {
+  const needle = (q || "").trim().toLowerCase();
+  if (!needle) return rows;
+  return rows.filter((r) => keys.some((k) => String(r[k] || "").toLowerCase().includes(needle)));
+}
+
+/* ---------------- Chi tiết bản ghi ---------------- */
+function openDetail(title, rec) {
+  document.getElementById("modal-title").textContent = title;
+  document.getElementById("modal-body").innerHTML = Object.entries(rec)
+    .map(([k, v]) => "<dt>" + esc(k) + "</dt><dd>" + esc(v) + "</dd>").join("");
+  document.getElementById("modal-back").classList.add("open");
+  logAction("Xem chi tiết", title + " — " + (rec.ten_file || rec.tieu_de || rec.noi_dung || rec.ten || rec.lien_he || JSON.stringify(rec).slice(0, 60)));
+}
+document.getElementById("modal-close").addEventListener("click", () => document.getElementById("modal-back").classList.remove("open"));
+document.getElementById("modal-back").addEventListener("click", (e) => { if (e.target.id === "modal-back") e.target.classList.remove("open"); });
+
+/* ---------------- Tổng quan ---------------- */
+function renderOverview() {
+  const stats = [
+    { n: DEMO_WEB.length, label: "Lịch sử web" },
+    { n: DEMO_APPS.length, label: "Ứng dụng" },
+    { n: DEMO_MEDIA.length, label: "Hình ảnh – Video" },
+    { n: DEMO_MSG.length, label: "Tin nhắn" },
+    { n: DEMO_CALLS.length, label: "Cuộc gọi" },
+    { n: state.imported.length, label: "Đã nhập (JSON/CSV)" }
+  ];
+  document.getElementById("ov-stats").innerHTML = stats.map((s) =>
+    '<div class="card"><div class="stat">' + s.n + '</div><div class="stat-label">' + esc(s.label) + "</div></div>").join("");
+  const total = DEMO_WEB.length + DEMO_APPS.length + DEMO_MEDIA.length + DEMO_MSG.length + DEMO_CALLS.length + state.imported.length;
+  document.getElementById("ov-recent").innerHTML =
+    "<tr><td>" + DEMO_PROFILE.ma + "</td><td>" + esc(DEMO_PROFILE.thietBi) + "</td><td>" + DEMO_PROFILE.ngayTao + "</td><td>" + total + " bản ghi</td><td><span class=\"tag ok\">Minh họa</span></td></tr>";
+}
+
+/* ---------------- Các màn phân tích ---------------- */
+function renderWeb() {
+  const q = document.getElementById("q-web").value, f = document.getElementById("f-web").value;
+  let rows = filterRows(DEMO_WEB, q, ["tieu_de", "dia_chi"]);
+  if (f) rows = rows.filter((r) => r.trinh_duyet === f);
+  document.getElementById("tbl-web").innerHTML = tableHTML(
+    [{ key: "thoi_gian", label: "Thời gian" }, { key: "tieu_de", label: "Tiêu đề" }, { key: "dia_chi", label: "Địa chỉ" }, { key: "trinh_duyet", label: "Trình duyệt" }],
+    rows, "Không tìm thấy lịch sử web phù hợp.");
+  bindRows("tbl-web", rows, "Lịch sử web");
+}
+function renderApps() {
+  const rows = filterRows(DEMO_APPS, document.getElementById("q-app").value, ["ten", "goi"]);
+  document.getElementById("tbl-app").innerHTML = tableHTML(
+    [{ key: "ten", label: "Ứng dụng" }, { key: "goi", label: "Gói" }, { key: "phien_ban", label: "Phiên bản" }, { key: "cai_dat", label: "Cài đặt" }, { key: "dung_gan_nhat", label: "Dùng gần nhất" }, { key: "dung_luong", label: "Dung lượng" }],
+    rows, "Không tìm thấy ứng dụng phù hợp.");
+  bindRows("tbl-app", rows, "Ứng dụng");
+}
+function renderMedia() {
+  const q = document.getElementById("q-media").value, f = document.getElementById("f-media").value;
+  let rows = filterRows(DEMO_MEDIA, q, ["ten_file", "duong_dan"]);
+  if (f) rows = rows.filter((r) => r.loai === f);
+  document.getElementById("tbl-media").innerHTML = tableHTML(
+    [{ key: "ten_file", label: "Tên file" }, { key: "loai", label: "Loại" }, { key: "dung_luong", label: "Dung lượng" }, { key: "thoi_gian", label: "Thời gian" }, { key: "duong_dan", label: "Đường dẫn" }],
+    rows, "Không tìm thấy file phù hợp.");
+  bindRows("tbl-media", rows, "Hình ảnh – Video");
+}
+function renderMsg() {
+  const q = document.getElementById("q-msg").value, f = document.getElementById("f-msg").value;
+  let rows = filterRows(DEMO_MSG, q, ["tu", "den", "noi_dung"]);
+  if (f) rows = rows.filter((r) => r.huong === f);
+  document.getElementById("tbl-msg").innerHTML = tableHTML(
+    [{ key: "thoi_gian", label: "Thời gian" }, { key: "tu", label: "Từ" }, { key: "den", label: "Đến" }, { key: "huong", label: "Hướng" }, { key: "noi_dung", label: "Nội dung" }],
+    rows, "Không tìm thấy tin nhắn phù hợp.");
+  bindRows("tbl-msg", rows, "Tin nhắn");
+}
+function renderCalls() {
+  const q = document.getElementById("q-call").value, f = document.getElementById("f-call").value;
+  let rows = filterRows(DEMO_CALLS, q, ["lien_he", "so"]);
+  if (f) rows = rows.filter((r) => r.loai === f);
+  document.getElementById("tbl-call").innerHTML = tableHTML(
+    [{ key: "thoi_gian", label: "Thời gian" }, { key: "lien_he", label: "Liên hệ" }, { key: "so", label: "Số" }, { key: "loai", label: "Loại" }, { key: "thoi_luong", label: "Thời lượng" }],
+    rows, "Không tìm thấy cuộc gọi phù hợp.");
+  bindRows("tbl-call", rows, "Cuộc gọi");
+}
+function allRecords() {
+  const tag = (loai, r) => Object.assign({ _loai: loai }, r);
+  return []
+    .concat(DEMO_WEB.map((r) => tag("web", { thoi_gian: r.thoi_gian, tom_tat: r.tieu_de + " — " + r.dia_chi, chi_tiet: r.trinh_duyet })))
+    .concat(DEMO_APPS.map((r) => tag("ung-dung", { thoi_gian: r.dung_gan_nhat, tom_tat: r.ten + " (" + r.goi + ")", chi_tiet: r.phien_ban + " · " + r.dung_luong })))
+    .concat(DEMO_MEDIA.map((r) => tag("media", { thoi_gian: r.thoi_gian, tom_tat: r.ten_file, chi_tiet: r.loai + " · " + r.dung_luong + " · " + r.duong_dan })))
+    .concat(DEMO_MSG.map((r) => tag("tin-nhan", { thoi_gian: r.thoi_gian, tom_tat: r.tu + " → " + r.den + ": " + r.noi_dung, chi_tiet: r.huong })))
+    .concat(DEMO_CALLS.map((r) => tag("cuoc-goi", { thoi_gian: r.thoi_gian, tom_tat: r.lien_he + " (" + r.so + ") — " + r.loai, chi_tiet: r.thoi_luong })))
+    .concat(state.imported.map((r) => tag("nhap", { thoi_gian: r.thoi_gian || "", tom_tat: r.tom_tat || JSON.stringify(r).slice(0, 120), chi_tiet: "Nhập từ file" })));
+}
+const LOAI_LABEL = { web: "Lịch sử web", "ung-dung": "Ứng dụng", media: "Hình ảnh – Video", "tin-nhan": "Tin nhắn", "cuoc-goi": "Cuộc gọi", nhap: "Đã nhập" };
+function renderAll() {
+  const q = document.getElementById("q-all").value, f = document.getElementById("f-all").value;
+  let rows = filterRows(allRecords(), q, ["tom_tat", "chi_tiet", "thoi_gian"]);
+  if (f) rows = rows.filter((r) => r._loai === f);
+  document.getElementById("tbl-all").innerHTML = tableHTML(
+    [{ key: "thoi_gian", label: "Thời gian" }, { key: "_loai", label: "Loại" }, { key: "tom_tat", label: "Tóm tắt" }, { key: "chi_tiet", label: "Chi tiết" }],
+    rows.map((r) => Object.assign({}, r, { _loai: LOAI_LABEL[r._loai] || r._loai })),
+    "Không có bản ghi nào.");
+  bindRows("tbl-all", rows, "Bản ghi");
+}
+["q-web", "f-web"].forEach((id) => document.getElementById(id).addEventListener("input", renderWeb));
+document.getElementById("q-app").addEventListener("input", renderApps);
+["q-media", "f-media"].forEach((id) => document.getElementById(id).addEventListener("input", renderMedia));
+["q-msg", "f-msg"].forEach((id) => document.getElementById(id).addEventListener("input", renderMsg));
+["q-call", "f-call"].forEach((id) => document.getElementById(id).addEventListener("input", renderCalls));
+["q-all", "f-all"].forEach((id) => document.getElementById(id).addEventListener("input", renderAll));
+
+/* ---------------- Kết nối thiết bị ---------------- */
+document.querySelectorAll("[data-device]").forEach((btn) => btn.addEventListener("click", () => {
+  state.device = btn.dataset.device;
+  document.getElementById("card-ios").classList.toggle("selected", state.device === "ios");
+  document.getElementById("card-android").classList.toggle("selected", state.device === "android");
+  document.getElementById("device-choice").textContent = state.device === "ios"
+    ? "Đã chọn: Apple iPhone / iPad — cắm cáp Lightning hoặc USB-C, mở khóa máy rồi làm theo 3 bước bên dưới."
+    : "Đã chọn: Điện thoại Android — cắm cáp USB-C / Micro USB, mở khóa máy, chọn chế độ truyền file (MTP) trên điện thoại.";
+  logAction("Chọn thiết bị", state.device === "ios" ? "Apple iPhone / iPad" : "Điện thoại Android");
+}));
+document.getElementById("btn-to-import").addEventListener("click", () => {
+  const done = document.querySelectorAll(".step:checked").length;
+  logAction("Chuyển sang nhập nguồn", "Đã tick " + done + "/3 bước kết nối iPhone (tự khai báo, chưa xác minh bởi hệ thống).");
+  showScreen("nhap-nguon");
+});
+document.getElementById("btn-new-profile").addEventListener("click", () => {
+  logAction("Tạo hồ sơ", "v0.1 chỉ có 1 hồ sơ minh họa DEMO-001 — chưa tạo thêm.");
+  alert("Bản v0.1 chỉ có 1 hồ sơ minh họa DEMO-001. Tạo thêm hồ sơ sẽ làm ở bản sau.");
+});
+document.getElementById("btn-del-profile").addEventListener("click", () => {
+  logAction("Xóa hồ sơ", "Đã từ chối: không xóa hồ sơ minh họa DEMO-001 trong bản v0.1.");
+  alert("Không xóa hồ sơ minh họa trong bản v0.1.");
+});
+
+/* ---------------- Kiểm tra môi trường / USB (lệnh Rust khi chạy Tauri) ---------------- */
+function isTauri() {
+  return !!(window.__TAURI__ && window.__TAURI__.core && window.__TAURI__.core.invoke);
+}
+async function runEnvCheck() {
+  const envEl = document.getElementById("env-result");
+  const sysEl = document.getElementById("sys-tools");
+  if (!isTauri()) {
+    const msg = "Đang mở bằng trình duyệt — chưa chạy trong Tauri nên không gọi được lệnh Rust.\nlibimobiledevice: Không tìm thấy · iLEAPP: Không tìm thấy · ALEAPP: Không tìm thấy · MTP: Không tìm thấy · Không mã hóa trên hệ điều hành này (chỉ dùng dữ liệu thử nghiệm).\nMở bản EXE (npm run desktop:dev hoặc file cài đặt) để kiểm tra thật trên Windows.";
+    envEl.textContent = msg;
+    if (sysEl) sysEl.innerHTML = "<p class='empty'>Chưa chạy trong Tauri — mở bản EXE để kiểm tra công cụ trên máy.</p>";
+    logAction("Kiểm tra môi trường", "Mở bằng trình duyệt — chưa gọi được lệnh Rust.");
+    return;
+  }
+  try {
+    const tools = await window.__TAURI__.core.invoke("check_environment");
+    envEl.textContent = tools.map((t) => (t.found ? "✓ " : "✗ ") + t.tool + ": " + t.detail).join("\n");
+    if (sysEl) sysEl.innerHTML = "<table><thead><tr><th>Công cụ</th><th>Kết quả</th><th>Chi tiết</th></tr></thead><tbody>" +
+      tools.map((t) => "<tr><td>" + esc(t.tool) + "</td><td>" + (t.found ? '<span class="tag ok">Tìm thấy</span>' : '<span class="tag warn">Không tìm thấy</span>') + "</td><td>" + esc(t.detail) + "</td></tr>").join("") + "</tbody></table>";
+    state.envChecked = true;
+    logAction("Kiểm tra môi trường", tools.filter((t) => t.found).length + "/" + tools.length + " công cụ tìm thấy trong PATH.");
+  } catch (e) {
+    envEl.textContent = "Lỗi khi gọi lệnh Rust: " + e;
+    logAction("Kiểm tra môi trường", "Lỗi gọi lệnh Rust: " + e);
+  }
+}
+async function runUsbCheck() {
+  const usbEl = document.getElementById("usb-result");
+  if (!document.getElementById("chk-consent").checked) {
+    usbEl.textContent = "Chưa tick đồng ý kiểm tra hiện diện thiết bị — dừng lại, không kiểm tra.";
+    logAction("Kiểm tra USB", "Người dùng chưa đồng ý — không kiểm tra.");
+    return;
+  }
+  if (!isTauri()) {
+    usbEl.textContent = "Chưa đủ thông tin — Quyền truy cập: CHƯA XÁC MINH. Đang mở bằng trình duyệt nên không gọi được lệnh Rust. Mở bản EXE trên Windows để kiểm tra USB thật.";
+    logAction("Kiểm tra USB", "Mở bằng trình duyệt — chưa xác minh được thiết bị.");
+    return;
+  }
+  try {
+    const r = await window.__TAURI__.core.invoke("check_usb");
+    usbEl.textContent = r.status + " — " + r.detail + "\n" + r.guidance;
+    logAction("Kiểm tra USB", r.status + " — chưa tự kết nối thiết bị.");
+  } catch (e) {
+    usbEl.textContent = "Lỗi khi gọi lệnh Rust: " + e;
+    logAction("Kiểm tra USB", "Lỗi gọi lệnh Rust: " + e);
+  }
+}
+document.getElementById("btn-env").addEventListener("click", runEnvCheck);
+document.getElementById("btn-usb").addEventListener("click", runUsbCheck);
+document.getElementById("btn-sys-check").addEventListener("click", runEnvCheck);
+
+/* ---------------- Nhập nguồn dữ liệu (JSON / CSV, chỉ đọc local) ---------------- */
+function parseCSV(text) {
+  const lines = text.replace(/\r\n/g, "\n").replace(/\r/g, "\n").split("\n").filter((l) => l.trim() !== "");
+  if (lines.length < 2) return [];
+  const splitLine = (line) => {
+    const out = []; let cur = "", inQ = false;
+    for (let i = 0; i < line.length; i++) {
+      const c = line[i];
+      if (c === '"') { if (inQ && line[i + 1] === '"') { cur += '"'; i++; } else inQ = !inQ; }
+      else if (c === "," && !inQ) { out.push(cur); cur = ""; }
+      else cur += c;
+    }
+    out.push(cur);
+    return out.map((s) => s.trim());
+  };
+  const header = splitLine(lines[0]);
+  return lines.slice(1).map((line) => {
+    const vals = splitLine(line);
+    const obj = {};
+    header.forEach((h, i) => { obj[h || ("cot_" + (i + 1))] = vals[i] || ""; });
+    return obj;
+  });
+}
+function normalizeImported(obj, fileName) {
+  const loai = obj.loai || obj.type || obj.Loai || "nhap";
+  return {
+    loai: String(loai),
+    thoi_gian: obj.thoi_gian || obj.thoi_gian_ghi || obj.time || obj.date || "",
+    tom_tat: obj.tom_tat || obj.noi_dung || obj.tieu_de || obj.title || obj.content || JSON.stringify(obj).slice(0, 120),
+    nguon: fileName
+  };
+}
+function handleFiles(files) {
+  const list = Array.from(files || []);
+  if (!list.length) return;
+  const resultEl = document.getElementById("import-result");
+  let done = 0, totalAdded = 0;
+  const messages = [];
+  list.forEach((file) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        let rows = [];
+        if (file.name.toLowerCase().endsWith(".json")) {
+          const data = JSON.parse(String(reader.result));
+          rows = Array.isArray(data) ? data : (data.records || data.rows || [data]);
+        } else if (file.name.toLowerCase().endsWith(".csv")) {
+          rows = parseCSV(String(reader.result));
+        } else {
+          throw new Error("Chỉ nhận file .json hoặc .csv");
+        }
+        const normalized = rows.map((r) => normalizeImported(r, file.name));
+        state.imported.push(...normalized);
+        totalAdded += normalized.length;
+        messages.push("✓ " + file.name + ": nhập " + normalized.length + " bản ghi.");
+        logAction("Nhập file", file.name + " — " + normalized.length + " bản ghi (đọc local, không gửi đi).");
+      } catch (e) {
+        messages.push("✗ " + file.name + ": lỗi — " + e.message);
+        logAction("Nhập file lỗi", file.name + " — " + e.message);
+      }
+      done++;
+      if (done === list.length) {
+        resultEl.innerHTML = messages.map((m) => "<p>" + esc(m) + "</p>").join("");
+        document.getElementById("import-count").textContent = String(state.imported.length);
+        document.getElementById("import-list").innerHTML = state.imported.length
+          ? "<table><thead><tr><th>Loại</th><th>Thời gian</th><th>Tóm tắt</th><th>Nguồn</th></tr></thead><tbody>" +
+            state.imported.map((r) => "<tr><td>" + esc(r.loai) + "</td><td>" + esc(r.thoi_gian) + "</td><td>" + esc(r.tom_tat) + "</td><td>" + esc(r.nguon) + "</td></tr>").join("") + "</tbody></table>"
+          : '<p class="empty">Chưa nhập file nào.</p>';
+        renderOverview();
+      }
+    };
+    reader.onerror = () => {
+      messages.push("✗ " + file.name + ": không đọc được file.");
+      logAction("Nhập file lỗi", file.name + " — không đọc được file.");
+      done++;
+      if (done === list.length) resultEl.innerHTML = messages.map((m) => "<p>" + esc(m) + "</p>").join("");
+    };
+    reader.readAsText(file);
+  });
+}
+document.getElementById("btn-pick-file").addEventListener("click", () => document.getElementById("file-input").click());
+document.getElementById("file-input").addEventListener("change", (e) => { handleFiles(e.target.files); e.target.value = ""; });
+const dz = document.getElementById("dropzone");
+dz.addEventListener("dragover", (e) => { e.preventDefault(); dz.classList.add("over"); });
+dz.addEventListener("dragleave", () => dz.classList.remove("over"));
+dz.addEventListener("drop", (e) => { e.preventDefault(); dz.classList.remove("over"); handleFiles(e.dataTransfer.files); });
+
+/* ---------------- Đối chiếu bản sao ---------------- */
+function fnv1a(str) {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
+  return ("0000000" + h.toString(16)).slice(-8);
+}
+document.getElementById("btn-hash-demo").addEventListener("click", () => {
+  const demo = "3a7bd3e2360a3d29eea436fcfb7e44c735d117c324a5d4c5f8f9e8d7c6b5a49f01";
+  document.getElementById("hash-a").value = demo;
+  document.getElementById("hash-b").value = demo;
+});
+document.getElementById("btn-hash").addEventListener("click", () => {
+  const a = document.getElementById("hash-a").value.trim().toLowerCase();
+  const b = document.getElementById("hash-b").value.trim().toLowerCase();
+  const el = document.getElementById("hash-result");
+  if (!a || !b) { el.innerHTML = '<p class="diff-bad">Chưa nhập đủ 2 mã băm.</p>'; return; }
+  if (a === b) {
+    el.innerHTML = '<p class="diff-ok">✓ KHỚP — 2 mã băm giống nhau từng ký tự (' + a.length + ' ký tự). Hai bản sao có nội dung giống nhau ở mức mã băm.</p>';
+    logAction("Đối chiếu mã băm", "KHỚP — " + a.length + " ký tự.");
+  } else {
+    let diffAt = -1;
+    for (let i = 0; i < Math.min(a.length, b.length); i++) { if (a[i] !== b[i]) { diffAt = i; break; } }
+    el.innerHTML = '<p class="diff-bad">✗ KHÁC — 2 mã băm không giống nhau.</p><p>Độ dài: A = ' + a.length + ' ký tự, B = ' + b.length + ' ký tự.' +
+      (diffAt >= 0 ? " Ký tự khác nhau đầu tiên ở vị trí " + (diffAt + 1) + "." : " Một mã là tiền tố của mã còn lại.") + " Hai bản sao KHÔNG giống nhau.</p>";
+    logAction("Đối chiếu mã băm", "KHÁC — A " + a.length + " ký tự, B " + b.length + " ký tự.");
+  }
+});
+document.getElementById("btn-snap").addEventListener("click", () => {
+  const setA = DEMO_MSG.map((m) => m.thoi_gian + "|" + m.tu + "|" + m.noi_dung)
+    .concat(DEMO_CALLS.map((c) => c.thoi_gian + "|" + c.lien_he + "|" + c.loai));
+  const setB = setA.slice();
+  setB[2] = setB[2].replace("Zalo", "Telegram");           // sửa 1 tin nhắn
+  setB.splice(12, 1);                                      // thiếu 1 cuộc gọi
+  const onlyA = setA.filter((x) => !setB.includes(x));
+  const onlyB = setB.filter((x) => !setA.includes(x));
+  const el = document.getElementById("snap-result");
+  el.innerHTML = "<p>Tập A: " + setA.length + " dòng · Tập B: " + setB.length + " dòng.</p>" +
+    (onlyA.length === 0 && onlyB.length === 0
+      ? '<p class="diff-ok">✓ KHỚP — 2 tập giống nhau hoàn toàn.</p>'
+      : '<p class="diff-bad">✗ KHÁC — phát hiện ' + (onlyA.length + onlyB.length) + " dòng khác biệt:</p><ul>" +
+        onlyA.map((x) => "<li>Chỉ có ở tập A: <span class='mono'>" + esc(x) + "</span></li>").join("") +
+        onlyB.map((x) => "<li>Chỉ có ở tập B: <span class='mono'>" + esc(x) + "</span></li>").join("") + "</ul>");
+  logAction("Đối chiếu 2 tập mẫu", "KHÁC — " + onlyA.length + " dòng chỉ ở A, " + onlyB.length + " dòng chỉ ở B.");
+});
+
+/* ---------------- Xuất báo cáo / nhật ký ---------------- */
+function downloadFile(name, content, type) {
+  const blob = new Blob([content], { type: type || "text/plain;charset=utf-8" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+}
+function csvCell(v) {
+  const s = String(v == null ? "" : v);
+  return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+}
+function buildReportTXT() {
+  const lines = [];
+  lines.push("MOBILE FORENSICS 360 — BÁO CÁO TÓM TẮT (DỮ LIỆU MINH HỌA)");
+  lines.push("Hồ sơ: " + DEMO_PROFILE.ten + " (" + DEMO_PROFILE.ma + ")");
+  lines.push("Thiết bị: " + DEMO_PROFILE.thietBi);
+  lines.push("Ngày xuất: " + nowStr());
+  lines.push("Lưu ý: dữ liệu minh họa, không phải điện thoại thật. Chỉ xử lý dữ liệu được cấp quyền.");
+  lines.push("");
+  lines.push("Số lượng bản ghi:");
+  lines.push("- Lịch sử web: " + DEMO_WEB.length);
+  lines.push("- Ứng dụng: " + DEMO_APPS.length);
+  lines.push("- Hình ảnh – Video: " + DEMO_MEDIA.length);
+  lines.push("- Tin nhắn: " + DEMO_MSG.length);
+  lines.push("- Cuộc gọi: " + DEMO_CALLS.length);
+  lines.push("- Đã nhập (JSON/CSV): " + state.imported.length);
+  lines.push("- Tổng cộng: " + allRecords().length);
+  lines.push("");
+  lines.push("Nhật ký xử lý trong phiên (" + state.logs.length + " mục):");
+  state.logs.forEach((l) => lines.push("[" + l.thoi_gian + "] " + l.hanh_dong + " — " + l.chi_tiet));
+  return lines.join("\n");
+}
+document.getElementById("btn-report-txt").addEventListener("click", () => {
+  downloadFile("MF360-DEMO-001-bao-cao.txt", buildReportTXT());
+  document.getElementById("report-result").innerHTML = "<p>✓ Đã xuất báo cáo TXT (lưu trên máy này).</p>";
+  logAction("Xuất báo cáo", "Báo cáo TXT — hồ sơ DEMO-001, " + allRecords().length + " bản ghi.");
+});
+document.getElementById("btn-report-csv").addEventListener("click", () => {
+  const rows = allRecords();
+  const csv = ["loai,thoi_gian,tom_tat,chi_tiet"].concat(
+    rows.map((r) => [csvCell(LOAI_LABEL[r._loai] || r._loai), csvCell(r.thoi_gian), csvCell(r.tom_tat), csvCell(r.chi_tiet)].join(","))
+  ).join("\n");
+  downloadFile("MF360-DEMO-001-tat-ca-ban-ghi.csv", "\uFEFF" + csv, "text/csv;charset=utf-8");
+  document.getElementById("report-result").innerHTML = "<p>✓ Đã xuất CSV với " + rows.length + " bản ghi (lưu trên máy này).</p>";
+  logAction("Xuất báo cáo", "Xuất CSV — " + rows.length + " bản ghi.");
+});
+document.getElementById("btn-log-export").addEventListener("click", () => {
+  const txt = state.logs.map((l) => "[" + l.thoi_gian + "] " + l.hanh_dong + " — " + l.chi_tiet).join("\n") || "Chưa có thao tác nào.";
+  downloadFile("MF360-DEMO-001-nhat-ky.txt", txt);
+  logAction("Xuất nhật ký", "Xuất file TXT — " + state.logs.length + " mục.");
+});
+document.getElementById("btn-log-clear").addEventListener("click", () => {
+  state.logs.length = 0;
+  renderLogs();
+  logAction("Xóa nhật ký", "Đã xóa nhật ký phiên này (bản ghi dữ liệu không bị ảnh hưởng).");
+});
+
+/* ---------------- Trạng thái hệ thống ---------------- */
+function renderSysInfo() {
+  document.getElementById("sys-info").textContent =
+    "Chế độ: " + (isTauri() ? "Bản EXE Tauri (lệnh Rust khả dụng)" : "Trình duyệt (demo — lệnh Rust chưa khả dụng)") +
+    "\nTrình duyệt / WebView: " + navigator.userAgent +
+    "\nHồ sơ đang mở: " + DEMO_PROFILE.ten +
+    "\nTổng bản ghi: " + allRecords().length + " (minh họa " + (allRecords().length - state.imported.length) + " + đã nhập " + state.imported.length + ")" +
+    "\nLưu trữ: chỉ trên máy này, không đồng bộ cloud trong bản v0.1.";
+}
+
+/* ---------------- Khởi động ---------------- */
+function tickClock() {
+  document.getElementById("clock").textContent = nowStr();
+}
+tickClock();
+setInterval(tickClock, 1000);
+renderOverview();
+renderWeb();
+renderApps();
+renderMedia();
+renderMsg();
+renderCalls();
+renderAll();
+renderLogs();
+renderSysInfo();
+logAction("Mở ứng dụng", "Mobile Forensics 360 v0.1 — hồ sơ minh họa DEMO-001, " + allRecords().length + " bản ghi mẫu.");
+</script>
+</body>
+</html>

@@ -1,0 +1,15 @@
+{
+  "description": "Mobile Forensics 360 — Phân tích dữ liệu thiết bị di động đã được cấp quyền (bản desktop Tauri)",
+  "devDependencies": {
+    "@tauri-apps/cli": "^2"
+  },
+  "name": "mobile-forensics-360",
+  "private": true,
+  "scripts": {
+    "desktop:build": "tauri build",
+    "desktop:dev": "tauri dev",
+    "desktop:icons": "tauri icon src-tauri/icons/icon.svg",
+    "tauri": "tauri"
+  },
+  "version": "0.1.0"
+}

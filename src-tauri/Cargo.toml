@@ -1,0 +1,30 @@
+[package]
+name = "mobile-forensics-360"
+version = "0.1.0"
+description = "Mobile Forensics 360 — Phân tích dữ liệu thiết bị di động đã được cấp quyền (bản desktop Tauri, v0.1)"
+authors = ["Bùi Tiên Sinh"]
+edition = "2021"
+
+# Xem thêm các khóa tại https://doc.rust-lang.org/cargo/reference/manifest.html
+
+[lib]
+# Hậu tố `_lib` là bắt buộc để tên lib không trùng tên bin (chỉ lỗi trên Windows),
+# xem https://github.com/rust-lang/cargo/issues/8519
+name = "mobile_forensics_360_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-opener = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = 3
+panic = "abort"
+strip = true

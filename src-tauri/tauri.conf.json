@@ -1,0 +1,45 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "app": {
+    "security": {
+      "csp": null
+    },
+    "windows": [
+      {
+        "fullscreen": false,
+        "height": 800,
+        "minHeight": 600,
+        "minWidth": 960,
+        "resizable": true,
+        "title": "Mobile Forensics 360",
+        "width": 1280
+      }
+    ],
+    "withGlobalTauri": true
+  },
+  "build": {
+    "beforeBuildCommand": "",
+    "beforeDevCommand": "npx --yes serve -l 1420 www",
+    "devUrl": "http://localhost:1420",
+    "frontendDist": "../www"
+  },
+  "bundle": {
+    "active": true,
+    "category": "Utilities",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "longDescription": "Mobile Forensics 360 — phân tích dữ liệu thiết bị di động đã được cấp quyền: lịch sử web, ứng dụng, hình ảnh - video, tin nhắn, cuộc gọi, đối chiếu bản sao. Chỉ xử lý dữ liệu được cấp quyền; không vượt khóa, không đọc mật mã, không trích xuất ngầm.",
+    "shortDescription": "Phân tích dữ liệu thiết bị di động đã được cấp quyền",
+    "targets": [
+      "nsis"
+    ]
+  },
+  "identifier": "vn.mf360.mobileforensics",
+  "productName": "Mobile Forensics 360",
+  "version": "0.1.0"
+}
